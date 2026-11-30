@@ -26,11 +26,7 @@
   <test_depend>ament_pep257</test_depend>
   <test_depend>ament_xmllint</test_depend>
   <test_depend>python3-pytest</test_depend>
-<<<<<<< HEAD
-=======
-  <test_depend>python3-pytest-timeout</test_depend>
   <test_depend>rcl_interfaces</test_depend>
->>>>>>> 55a7767 (Add missing rcl_interfaces test dependency to launch_testing_ros (#599))
   <test_depend>std_msgs</test_depend>
 
   <export>

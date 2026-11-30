@@ -22,6 +22,8 @@ from launch.launch_context import LaunchContext
 from launch.some_substitutions_type import SomeSubstitutionsType
 from launch.utilities import normalize_to_list_of_substitutions
 from launch.utilities import perform_substitutions
+from typing import List
+from typing import Union
 
 
 @expose_action('set_parameters_from_file')
@@ -61,12 +63,25 @@ class SetParametersFromFile(Action):
 
     def __init__(
         self,
-        filename: SomeSubstitutionsType,
+        filename: Union[SomeSubstitutionsType, List[SomeSubstitutionsType]],
         **kwargs
     ) -> None:
-        """Create a SetParameterFromFile action."""
+        """
+        Create a SetParameterFromFile action.
+
+        ``filename`` may be a single substitution (or string) or a list of them.
+        When a list is given, the files are applied in order, so parameters in
+        later files override those from earlier files, mirroring the behavior of
+        passing several ``--params-file`` arguments to a ``Node``.
+        """
         super().__init__(**kwargs)
-        self._input_file = normalize_to_list_of_substitutions(filename)
+        if isinstance(filename, (list, tuple)):
+            self._input_files = [
+                normalize_to_list_of_substitutions(single_file)
+                for single_file in filename
+            ]
+        else:
+            self._input_files = [normalize_to_list_of_substitutions(filename)]
 
     @classmethod
     def parse(cls, entity: Entity, parser: Parser):
@@ -77,7 +92,8 @@ class SetParametersFromFile(Action):
 
     def execute(self, context: LaunchContext):
         """Execute the action."""
-        filename = perform_substitutions(context, self._input_file)
         global_param_list = context.launch_configurations.get('global_params', [])
-        global_param_list.append(filename)
+        for input_file in self._input_files:
+            filename = perform_substitutions(context, input_file)
+            global_param_list.append(filename)
         context.launch_configurations['global_params'] = global_param_list

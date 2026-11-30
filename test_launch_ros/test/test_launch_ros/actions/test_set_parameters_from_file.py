@@ -176,3 +176,22 @@ def test_set_param_with_composable_node():
     assert parameters[0].value.integer_value == 10
     assert parameters[1].name == 'asd'
     assert parameters[1].value.string_value == 'bsd'
+
+
+def test_set_param_is_scoped_with_multiple_files():
+    lc = LaunchContext()
+    push_conf = PushLaunchConfigurations()
+    pop_conf = PopLaunchConfigurations()
+    set_params = SetParametersFromFile(
+        ['./example_parameters_0.yaml', './example_parameters_1.yaml'])
+
+    push_conf.execute(lc)
+    set_params.execute(lc)
+    assert lc.launch_configurations == {
+        'global_params': [
+            './example_parameters_0.yaml',
+            './example_parameters_1.yaml',
+        ]
+    }
+    pop_conf.execute(lc)
+    assert lc.launch_configurations == {}

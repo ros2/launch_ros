@@ -15,6 +15,7 @@
 """Tests for conditional if/unless on param elements."""
 
 import io
+import sys
 import textwrap
 
 import pytest
@@ -27,7 +28,7 @@ from launch_ros.utilities import evaluate_parameters
 
 def _get_evaluated_params(xml_file):
     """Parse XML, run launch service, and return evaluated parameters."""
-    with io.StringIO(xml_file) as f:
+    with io.StringIO(xml_file.format(python=sys.executable)) as f:
         root_entity, parser = Parser.load(f)
         ld = parser.parse_description(root_entity)
         ls = LaunchService()
@@ -48,7 +49,7 @@ def test_param_if_true():
         r"""
         <launch>
             <let name="flag" value="true"/>
-            <node pkg="demo_nodes_cpp" exec="talker" name="my_node">
+            <node exec="{python}" args="-c 'pass'" name="my_node">
                 <param name="included" value="1" if="$(var flag)"/>
                 <param name="always" value="2"/>
             </node>
@@ -65,7 +66,7 @@ def test_param_if_false():
         r"""
         <launch>
             <let name="flag" value="false"/>
-            <node pkg="demo_nodes_cpp" exec="talker" name="my_node">
+            <node exec="{python}" args="-c 'pass'" name="my_node">
                 <param name="excluded" value="1" if="$(var flag)"/>
                 <param name="always" value="2"/>
             </node>
@@ -82,7 +83,7 @@ def test_param_unless_true():
         r"""
         <launch>
             <let name="flag" value="true"/>
-            <node pkg="demo_nodes_cpp" exec="talker" name="my_node">
+            <node exec="{python}" args="-c 'pass'" name="my_node">
                 <param name="excluded" value="1" unless="$(var flag)"/>
                 <param name="always" value="2"/>
             </node>
@@ -99,7 +100,7 @@ def test_param_unless_false():
         r"""
         <launch>
             <let name="flag" value="false"/>
-            <node pkg="demo_nodes_cpp" exec="talker" name="my_node">
+            <node exec="{python}" args="-c 'pass'" name="my_node">
                 <param name="included" value="1" unless="$(var flag)"/>
                 <param name="always" value="2"/>
             </node>
@@ -116,7 +117,7 @@ def test_param_if_and_unless_raises():
         r"""
         <launch>
             <let name="flag" value="true"/>
-            <node pkg="demo_nodes_cpp" exec="talker" name="my_node">
+            <node exec="{python}" args="-c 'pass'" name="my_node">
                 <param name="bad" value="1" if="$(var flag)" unless="$(var flag)"/>
             </node>
         </launch>
@@ -133,7 +134,7 @@ def test_param_no_condition():
         r"""
         <launch>
             <let name="unused" value="x"/>
-            <node pkg="demo_nodes_cpp" exec="talker" name="my_node">
+            <node exec="{python}" args="-c 'pass'" name="my_node">
                 <param name="param1" value="hello"/>
                 <param name="param2" value="world"/>
             </node>

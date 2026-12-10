@@ -2,6 +2,35 @@
 Changelog for package launch_testing_ros
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* Add missing rcl_interfaces test dependency to launch_testing_ros (backport `#599 <https://github.com/ros2/launch_ros/issues/599>`_) (`#606 <https://github.com/ros2/launch_ros/issues/606>`_)
+  * Add missing rcl_interfaces test dependency to launch_testing_ros (`#599 <https://github.com/ros2/launch_ros/issues/599>`_)
+  The set_param_launch_test example uses rcl_interfaces, but it was not
+  declared as a test dependency.
+  Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+  (cherry picked from commit 55a7767a032ea171f9c566897b1fea6856d7090e)
+  # Conflicts:
+  #	launch_testing_ros/package.xml
+  * Fix conflicts.
+  ---------
+  Co-authored-by: Chris Lalancette <clalancette@gmail.com>
+* Support multi-line rmw_output_prefixes resources (`#589 <https://github.com/ros2/launch_ros/issues/589>`_) (`#590 <https://github.com/ros2/launch_ros/issues/590>`_)
+  launch_testing's basic_output_filter now accepts a prefix that spans
+  several lines, written as a string containing newline characters. An
+  RMW registering its prefixes through the rmw_output_prefixes ament index
+  resource has no way to express that, because the resource format treats
+  each line of the file as one independent prefix.
+  Let an entry in the resource contain the two-character escape '\n' to
+  stand for a newline inside the prefix. get_rmw_output_filter() decodes
+  the escape into a real newline before handing the prefixes to
+  launch_testing, so launch_testing keeps seeing plain strings. The escape
+  is only decoded for prefixes; patterns are regexes, where '\n' already
+  has a meaning of its own.
+  (cherry picked from commit a912065c4cddf9528d2daafd2faccd82518360b1)
+  Co-authored-by: Chris Lalancette <clalancette@gmail.com>
+* Contributors: mergify[bot]
+
 0.29.10 (2026-10-23)
 --------------------
 

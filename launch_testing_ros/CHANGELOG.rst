@@ -2,8 +2,8 @@
 Changelog for package launch_testing_ros
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+0.29.11 (2026-12-09)
+--------------------
 * Add missing rcl_interfaces test dependency to launch_testing_ros (backport `#599 <https://github.com/ros2/launch_ros/issues/599>`_) (`#606 <https://github.com/ros2/launch_ros/issues/606>`_)
   * Add missing rcl_interfaces test dependency to launch_testing_ros (`#599 <https://github.com/ros2/launch_ros/issues/599>`_)
   The set_param_launch_test example uses rcl_interfaces, but it was not

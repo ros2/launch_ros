@@ -2,8 +2,8 @@
 Changelog for package test_launch_ros
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+0.31.0 (2026-12-09)
+-------------------
 * Make the launch_ros node name unique across PID namespaces (`#603 <https://github.com/ros2/launch_ros/issues/603>`_)
   The node that launch_ros creates for its own use was named
   launch_ros\_<pid>. A PID is only unique within one PID namespace, so

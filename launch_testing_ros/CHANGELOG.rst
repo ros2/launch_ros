@@ -2,8 +2,8 @@
 Changelog for package launch_testing_ros
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+0.31.0 (2026-12-09)
+-------------------
 * Stop treating launch_testing_ros tests as examples (`#607 <https://github.com/ros2/launch_ros/issues/607>`_)
   The files in launch_testing_ros/test/examples are run as tests, and are
   the only functional tests of this package, but they were also installed

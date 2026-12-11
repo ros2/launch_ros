@@ -18,12 +18,12 @@ import io
 import sys
 import textwrap
 
-import pytest
-
 from launch import LaunchService
 from launch.frontend import Parser
 
 from launch_ros.utilities import evaluate_parameters
+
+import pytest
 
 
 def _get_evaluated_params(xml_file):
@@ -122,7 +122,7 @@ def test_param_if_and_unless_raises():
             </node>
         </launch>
         """)
-    with pytest.raises(RuntimeError, match="if and unless"):
+    with pytest.raises(RuntimeError, match='if and unless'):
         with io.StringIO(xml_file) as f:
             root_entity, parser = Parser.load(f)
             parser.parse_description(root_entity)

@@ -2,6 +2,42 @@
 Changelog for package test_launch_ros
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+0.31.0 (2026-12-09)
+-------------------
+* Make the launch_ros node name unique across PID namespaces (`#603 <https://github.com/ros2/launch_ros/issues/603>`_)
+  The node that launch_ros creates for its own use was named
+  launch_ros\_<pid>. A PID is only unique within one PID namespace, so
+  every `ros2 launch` running as the entrypoint of a container is PID 1
+  and ends up as /launch_ros_1 in the same ROS graph.
+  Build the name from the host name, the PID and a random suffix
+  instead, as launch.substitutions.AnonName does. The random suffix is
+  required because containers sharing the host network also share the
+  host name.
+  Fixes `#602 <https://github.com/ros2/launch_ros/issues/602>`_
+  Co-authored-by: Claude Fable 5.2 <noreply@anthropic.com>
+* Cap thread_num in test_component_container at the CPU count (`#609 <https://github.com/ros2/launch_ros/issues/609>`_)
+* Time out waiting for a LoadNode response in LoadComposableNodes (`#588 <https://github.com/ros2/launch_ros/issues/588>`_)
+  _load_node waits on the service response with no deadline. If the response
+  is lost, which rmw_fastrtps does when the server's response writer has not
+  yet matched the client's response reader, the action blocks forever and
+  test_load_node_with_param_file hangs until the pytest timeout.
+  Add response_timeout, defaulting to 60 seconds, after which the request is
+  logged as failed and abandoned. It is not re-sent, as the container may
+  already have loaded the node. None keeps the old behavior.
+* Contributors: Michael Carroll, Tomoya Fujita
+
+0.30.3 (2026-10-23)
+-------------------
+
+0.30.2 (2026-10-06)
+-------------------
+* Use the SPDX identifier Apache-2.0 in license declarations (`#578 <https://github.com/ros2/launch_ros/issues/578>`_)
+* Release ROS adapter resources during shutdown (`#566 <https://github.com/ros2/launch_ros/issues/566>`_)
+* Add ament-index resource substitution (`#522 <https://github.com/ros2/launch_ros/issues/522>`_)
+* Enable rmw test isolation (`#567 <https://github.com/ros2/launch_ros/issues/567>`_)
+* test: add regression test for isolated component_container load race (`#563 <https://github.com/ros2/launch_ros/issues/563>`_)
+* Contributors: Michael Carroll, Nathan Wiebe Neufeldt, Tony Najjar, ktyang, yadunund
+
 0.30.1 (2026-07-02)
 -------------------
 

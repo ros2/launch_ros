@@ -15,6 +15,7 @@
 
 import asyncio
 import io
+import os
 import textwrap
 
 from launch import LaunchService
@@ -141,19 +142,26 @@ def _make_container_xml(args='', thread_num=None):
     )
 
 
+def _num_threads(requested):
+    # component_container rejects thread_num above the number of CPUs
+    return min(requested, os.cpu_count())
+
+
 component_container_args = [
     pytest.param(('--executor-type single-threaded', None), id='single_threaded'),
     pytest.param(('--executor-type multi-threaded', None), id='multi_threaded'),
     pytest.param(('--executor-type events-cbg', None), id='events_cbg'),
-    pytest.param(('--executor-type multi-threaded', 2), id='multi_threaded_num_threads'),
-    pytest.param(('--executor-type events-cbg', 4), id='events_cbg_num_threads'),
+    pytest.param(('--executor-type multi-threaded', _num_threads(2)),
+                 id='multi_threaded_num_threads'),
+    pytest.param(('--executor-type events-cbg', _num_threads(4)),
+                 id='events_cbg_num_threads'),
     pytest.param(('--isolated', None), id='isolated'),
     pytest.param(('--executor-type single-threaded --isolated', None),
                  id='single_threaded_isolated'),
     pytest.param(('--executor-type multi-threaded --isolated', None),
                  id='multi_threaded_isolated'),
     pytest.param(('--executor-type events-cbg --isolated', None), id='events_cbg_isolated'),
-    pytest.param(('--executor-type multi-threaded --isolated', 2),
+    pytest.param(('--executor-type multi-threaded --isolated', _num_threads(2)),
                  id='multi_threaded_isolated_num_threads'),
     pytest.param(('--executor-type events-cbg --isolated', 1),
                  id='events_cbg_isolated_num_threads'),

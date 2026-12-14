@@ -1,17 +1,14 @@
-import glob
-
 from setuptools import find_packages
 from setuptools import setup
 
 setup(
     name='launch_testing_ros',
-    version='0.30.1',
+    version='0.31.0',
     packages=find_packages(exclude=['test']),
     py_modules=['launch_testing_ros_pytest_entrypoint'],
     data_files=[
         ('share/ament_index/resource_index/packages', ['resource/launch_testing_ros']),
         ('share/launch_testing_ros', ['package.xml']),
-        ('share/launch_testing_ros/examples', glob.glob('test/examples/[!_]*.*')),
     ],
     entry_points={
         'pytest11': ['launch_ros = launch_testing_ros_pytest_entrypoint'],

@@ -305,7 +305,15 @@ def test_dump_params_remappings_argument_cannot_rename_named_node():
     assert list(dumped) == ['/talker']
 
 
-def test_dump_params_params_file_matched_against_remapped_name(tmp_path):
+@pytest.mark.parametrize('namespace, dict_reaches_node', [
+    # Name and namespace given: the dict in parameters= is written under the launch
+    # name (/talker), so it does not reach the renamed node.
+    ('/', False),
+    # No namespace: Node writes the dict under /**, so it reaches the renamed node.
+    (None, True),
+])
+def test_dump_params_params_file_matched_against_remapped_name(
+        tmp_path, namespace, dict_reaches_node):
     params_file = tmp_path / 'p.yaml'
     params_file.write_text(yaml.safe_dump({
         '/talker': {'ros__parameters': {'for_original': 1}},
@@ -317,13 +325,15 @@ def test_dump_params_params_file_matched_against_remapped_name(tmp_path):
             package='demo_nodes_cpp',
             executable='talker',
             name='talker',
+            namespace=namespace,
             ros_arguments=['-r', '__node:=renamed'],
             parameters=[str(params_file), {'from_dict': 4}],
         ),
     ])
-    # The dict in parameters= is written under the launch name (/talker), so it does
-    # not reach the renamed node either.
-    assert dumped == {'/renamed': {'ros__parameters': {'for_renamed': 2, 'for_all': 3}}}
+    expected = {'for_renamed': 2, 'for_all': 3}
+    if dict_reaches_node:
+        expected['from_dict'] = 4
+    assert dumped == {'/renamed': {'ros__parameters': expected}}
 
 
 def test_dump_params_node_prefixed_param_rule():

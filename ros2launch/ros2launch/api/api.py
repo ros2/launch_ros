@@ -136,6 +136,9 @@ def dump_params_of_a_launch_file(*, launch_file_path, launch_file_arguments=None
     from launch.actions import EmitEvent
     from launch.actions import ExecuteProcess
     from launch.actions import IncludeLaunchDescription
+    from launch.actions import RegisterEventHandler
+    from launch.actions import TimerAction
+    from launch.event_handlers import OnShutdown
     from launch.events import Shutdown
     from launch.launch_description_sources import AnyLaunchDescriptionSource
     from launch_ros.utilities.dump_params import DumpParamsCollector
@@ -159,6 +162,31 @@ def dump_params_of_a_launch_file(*, launch_file_path, launch_file_arguments=None
         return original_execute_process(self, context)
 
     ExecuteProcess.execute = _suppressed_execute  # type: ignore[method-assign]
+
+    original_timer_execute = TimerAction.execute
+
+    def _skipped_timer_execute(self, context):
+        # Timers would only fire after the dry-run shuts down, so their actions never run.
+        if is_dump_params_mode(context):
+            collector.warn(
+                'actions in {} were not evaluated; nodes it starts are missing from '
+                'the output'.format(self.describe()))
+            return None
+        return original_timer_execute(self, context)
+
+    TimerAction.execute = _skipped_timer_execute  # type: ignore[method-assign]
+
+    original_register_execute = RegisterEventHandler.execute
+
+    def _warning_register_execute(self, context):
+        # Without processes, handlers such as OnProcessExit never fire. Shutdown does happen.
+        if is_dump_params_mode(context) and not isinstance(self.event_handler, OnShutdown):
+            collector.warn(
+                'actions run by event handler {} were not evaluated; nodes it starts '
+                'are missing from the output'.format(type(self.event_handler).__name__))
+        return original_register_execute(self, context)
+
+    RegisterEventHandler.execute = _warning_register_execute  # type: ignore[method-assign]
     # Exit 0 must leave stdout as a parseable params-file. Launch / rcutils
     # otherwise print [INFO] lines on stdout (especially when
     # RCUTILS_LOGGING_USE_STDOUT is set).
@@ -203,6 +231,8 @@ def dump_params_of_a_launch_file(*, launch_file_path, launch_file_arguments=None
         else:
             os.environ['RCUTILS_LOGGING_USE_STDOUT'] = previous_rcutils_stdout
         ExecuteProcess.execute = original_execute_process  # type: ignore[method-assign]
+        TimerAction.execute = original_timer_execute  # type: ignore[method-assign]
+        RegisterEventHandler.execute = original_register_execute  # type: ignore[method-assign]
 
     for warning in collector.warnings:
         print('warning: {}'.format(warning), file=sys.stderr)

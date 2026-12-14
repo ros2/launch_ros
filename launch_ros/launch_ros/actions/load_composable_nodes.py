@@ -227,9 +227,9 @@ class LoadComposableNodes(Action):
         context: LaunchContext
     ) -> Optional[List[Action]]:
         """Execute the action."""
-        from launch_ros.utilities.dump_params import apply_node_remaps_to_fqn
         from launch_ros.utilities.dump_params import get_dump_params_collector
         from launch_ros.utilities.dump_params import is_dump_params_mode
+        from launch_ros.utilities.dump_params import resolve_node_fqn
 
         # Dump-params: resolve load requests and record parameters without talking to a
         # container. Keep this path separate so the normal execute body stays unchanged.
@@ -240,19 +240,19 @@ class LoadComposableNodes(Action):
                 request = get_composable_node_load_request(node_description, context)
                 if request is None:
                     continue
-                if not request.node_name:
+                # The component manager passes the request's remap rules first, then
+                # __node / __ns from the request, and rcl uses the first match.
+                ros_args = [('-r', rule) for rule in request.remap_rules]
+                if request.node_name:
+                    ros_args.append(('-r', '__node:=' + request.node_name))
+                if request.node_namespace:
+                    ros_args.append(('-r', '__ns:=' + request.node_namespace))
+                fqn = resolve_node_fqn(ros_args)
+                if fqn is None:
                     collector.warn(
                         'skipped composable node without a name '
                         '(plugin={})'.format(request.plugin_name))
                     continue
-                namespace = request.node_namespace or '/'
-                fqn = prefix_namespace(namespace, request.node_name)
-                remappings = []
-                for rule in request.remap_rules:
-                    if ':=' in rule:
-                        src, dst = rule.split(':=', maxsplit=1)
-                        remappings.append((src, dst))
-                fqn = apply_node_remaps_to_fqn(fqn, remappings)
                 params = {}
                 for parameter_msg in request.parameters:
                     name = parameter_msg.name

@@ -15,7 +15,7 @@
 """Utilities for ``ros2 launch --dump-params`` dry-run parameter collection."""
 
 import array
-from pathlib import Path
+import re
 from typing import Any
 from typing import Dict
 from typing import Iterable
@@ -25,18 +25,12 @@ from typing import Optional
 from typing import Tuple
 
 from launch.launch_context import LaunchContext
-from launch.utilities import normalize_to_list_of_substitutions
-from launch.utilities import perform_substitutions
 
 import yaml
 
-from .evaluate_parameters import evaluate_parameters
+from .namespace_utils import make_namespace_absolute
 from .namespace_utils import prefix_namespace
-from .normalize_parameters import normalize_parameter_dict
-from .to_parameters_list import to_parameters_list
-
-from ..parameter_descriptions import Parameter
-from ..parameter_descriptions import ParameterFile
+from .to_parameters_list import is_node_name_matched
 
 DUMP_PARAMS_CONTEXT_KEY = 'dump_params_collector'
 
@@ -122,117 +116,192 @@ def attach_dump_params_collector(
     return collector
 
 
-def resolve_scoped_parameters(
-    context: LaunchContext,
-    *,
-    node_name: str,
-    namespace: Optional[str],
-    normalized_parameters: Optional[Iterable[Any]] = None,
-    ros_arguments: Optional[Iterable[Any]] = None,
-) -> Dict[str, Any]:
+# ROS arguments that take a value, as rcl parses them (rcl/src/rcl/arguments.c).
+# Long forms are folded into one spelling so callers only check one.
+_ROS_ARGS_WITH_VALUE = {
+    '-r': '-r',
+    '--remap': '-r',
+    '-p': '-p',
+    '--param': '-p',
+    '--params-file': '--params-file',
+    '-e': '-e',
+    '--enclave': '-e',
+    '--log-level': '--log-level',
+    '--log-config-file': '--log-config-file',
+    '--log-file-name': '--log-file-name',
+}
+
+# __node / __name / __ns remap sources, optionally prefixed with a node name.
+_NAME_REMAP_PATTERN = re.compile(r'(?:(?P<node>[^:/]+):)?(?P<kind>__node|__name|__ns)')
+
+
+def extract_ros_args(argv: Iterable[str]) -> List[Tuple[str, str]]:
     """
-    Resolve the effective parameter dict for a node, matching runtime merge order.
+    Return the ROS arguments in ``argv`` as ``(flag, value)`` pairs, in argv order.
 
-    Node places ros_arguments on argv first, then global parameters, then
-    the node's own parameters. rcl applies those entries left to right, so
-    the later entry wins for the same name.
-
-    Order:
-      1. -p / --param overrides from ros_arguments
-      2. SetParameter / SetParametersFromFile (global_params)
-      3. the node's parameters=[...] list, including Parameter descriptions
+    Follows rcl: only tokens between ``--ros-args`` and ``--`` (or the end of argv)
+    are ROS arguments, and argv may hold several such sections.
     """
-    parameters: List[Any] = []
-    params_container = context.launch_configurations.get('global_params', None)
-    if params_container is not None:
-        for param in params_container:
-            if isinstance(param, tuple):
-                parameters.append(normalize_parameter_dict({param[0]: param[1]}))
-            else:
-                param_file_path = Path(param).resolve()
-                parameters.append(ParameterFile(param_file_path))
-    if normalized_parameters:
-        parameters.extend(list(normalized_parameters))
-
-    # Earliest on argv, so a later global or node parameter replaces these.
-    result: Dict[str, Any] = {}
-    for name, value in _param_overrides_from_ros_arguments(context, ros_arguments):
-        result[name] = value
-
-    if not parameters:
-        return result
-
-    # Parameter descriptions are -p rules at runtime. to_parameters_list() only
-    # accepts dicts and param files, so evaluate those descriptions here.
-    namespace = namespace or ''
-    for item in evaluate_parameters(context, parameters):
-        if isinstance(item, Parameter):
-            name, value = item.evaluate(context)
-            result[name] = _normalize_yaml_value(value)
-            continue
-        for parameter in to_parameters_list(context, node_name, namespace, [item]):
-            result[parameter.name] = _normalize_yaml_value(parameter.value)
+    tokens = list(argv)
+    result: List[Tuple[str, str]] = []
+    in_ros_args = False
+    i = 0
+    while i < len(tokens):
+        token = tokens[i]
+        if token == '--ros-args':
+            in_ros_args = True
+        elif not in_ros_args:
+            pass
+        elif token == '--':
+            in_ros_args = False
+        elif token in _ROS_ARGS_WITH_VALUE and i + 1 < len(tokens):
+            result.append((_ROS_ARGS_WITH_VALUE[token], tokens[i + 1]))
+            i += 1
+        i += 1
     return result
 
 
-def apply_node_remaps_to_fqn(
+def resolve_node_fqn(ros_args: Iterable[Tuple[str, str]]) -> Optional[str]:
+    """
+    Return the node's fully qualified name after ``__node`` / ``__ns`` remapping.
+
+    rcl applies the first matching rule (rcl_remap_first_match), so earlier rules win.
+    The namespace defaults to ``/`` when no rule sets it. Returns None when no rule
+    sets the node name, because the name is then hardcoded in the executable.
+    """
+    node_name: Optional[str] = None
+    namespace: Optional[str] = None
+    for flag, value in ros_args:
+        if flag != '-r' or ':=' not in value:
+            continue
+        src, dst = value.split(':=', maxsplit=1)
+        match = _NAME_REMAP_PATTERN.fullmatch(src)
+        # rcl matches a node prefix against the name compiled into the executable,
+        # which is not known here, so node-prefixed rules are not applied.
+        if match is None or match.group('node') is not None:
+            continue
+        if match.group('kind') == '__ns':
+            if namespace is None:
+                namespace = dst
+        elif node_name is None:
+            node_name = dst
+    if node_name is None:
+        return None
+    namespace = make_namespace_absolute(namespace) or '/'
+    return _normalize_fqn(prefix_namespace(namespace, node_name) or node_name)
+
+
+def resolve_parameter_overrides(
+    ros_args: Iterable[Tuple[str, str]],
     fqn: str,
-    remappings: Optional[Iterable[Tuple[str, str]]],
-) -> str:
-    """Apply __node / __ns remappings to a fully qualified node name."""
-    normalized = _normalize_fqn(fqn)
-    parts = [p for p in normalized.split('/') if p]
-    node_name = parts[-1] if parts else ''
-    namespace = '/' + '/'.join(parts[:-1]) if len(parts) > 1 else '/'
-    if not remappings:
-        return _normalize_fqn(prefix_namespace(namespace, node_name) or node_name)
-    for src, dst in remappings:
-        if src == '__node':
-            node_name = dst.lstrip('/')
-        elif src == '__ns':
-            namespace = dst if dst.startswith('/') else '/' + dst
-    combined = prefix_namespace(namespace, node_name)
-    return _normalize_fqn(combined or node_name)
+) -> Dict[str, Any]:
+    """
+    Return the parameters a node named ``fqn`` gets from ``ros_args``.
+
+    Mirrors rcl and rclcpp:
+
+    * rcl collects every ``-p`` and ``--params-file`` in argv order into one table
+      keyed by node name: ``-p name:=v`` under ``/**``, ``-p node:name:=v`` under
+      ``node``. A later value for the same key and name replaces an earlier one.
+    * rclcpp (``parameter_map_from``) walks that table in the order each key was
+      first added and applies every key that matches the node's remapped fully
+      qualified name, with ``/*`` and ``/**`` wildcards.
+    """
+    table: Dict[str, Dict[str, Any]] = {}
+    for flag, value in ros_args:
+        if flag == '-p':
+            key, name, param_value = _parse_param_rule(value)
+            table.setdefault(key, {})[name] = param_value
+        elif flag == '--params-file':
+            for key, params in _load_params_file(value).items():
+                table.setdefault(key, {}).update(params)
+
+    result: Dict[str, Any] = {}
+    for key, params in table.items():
+        if is_node_name_matched(key, fqn):
+            result.update(params)
+    return result
 
 
-def _param_overrides_from_ros_arguments(
-    context: LaunchContext,
-    ros_arguments: Optional[Iterable[Any]],
-) -> List[Tuple[str, Any]]:
-    if not ros_arguments:
-        return []
-    expanded: List[str] = []
-    for arg in ros_arguments:
-        expanded.append(
-            perform_substitutions(context, normalize_to_list_of_substitutions(arg))
-        )
-    overrides: List[Tuple[str, Any]] = []
-    i = 0
-    while i < len(expanded):
-        token = expanded[i]
-        if token in ('-p', '--param'):
-            if i + 1 >= len(expanded):
-                break
-            overrides.append(_parse_param_rule(expanded[i + 1]))
-            i += 2
-            continue
-        if token.startswith('-p') and token not in ('-p',):
-            # Unsupported glued form; ignore for MVP.
-            i += 1
-            continue
-        i += 1
-    return overrides
+def record_node_from_argv(
+    collector: DumpParamsCollector,
+    argv: Iterable[str],
+    *,
+    description: str,
+) -> Optional[str]:
+    """
+    Record the parameters a node started with ``argv`` gets, and return its name.
+
+    ``argv`` is the expanded command line after the executable. Returns None, with a
+    warning, when the node name cannot be determined.
+    """
+    ros_args = extract_ros_args(argv)
+    fqn = resolve_node_fqn(ros_args)
+    if fqn is None:
+        collector.warn('skipped node with unspecified name ({})'.format(description))
+        return None
+    collector.add_node(fqn, resolve_parameter_overrides(ros_args, fqn))
+    return fqn
 
 
-def _parse_param_rule(rule: str) -> Tuple[str, Any]:
+class _ParamsFileLoader(yaml.SafeLoader):
+    """
+    Safe loader that also reads ``!!python/tuple`` as a list.
+
+    Node writes ``parameters=[{...}]`` dicts to a temporary file with ``yaml.dump``,
+    which tags list values as ``!!python/tuple``. rcl ignores the tag.
+    """
+
+
+_ParamsFileLoader.add_constructor(
+    'tag:yaml.org,2002:python/tuple',
+    lambda loader, node: loader.construct_sequence(node))
+
+
+def _load_params_file(path: str) -> Dict[str, Dict[str, Any]]:
+    """Read a params file into ``{'/node/key': {param: value}}``, keeping key order."""
+    try:
+        with open(path, 'r') as f:
+            content = yaml.load(f, Loader=_ParamsFileLoader)
+    except OSError as exc:
+        raise DumpParamsError("cannot read parameter file '{}': {}".format(path, exc))
+    result: Dict[str, Dict[str, Any]] = {}
+
+    def flatten(params: Mapping[Any, Any], prefix: str, out: Dict[str, Any]) -> None:
+        # rcl joins nested parameter maps with '.'.
+        for name, value in params.items():
+            if isinstance(value, dict):
+                flatten(value, '{}{}.'.format(prefix, name), out)
+            else:
+                out['{}{}'.format(prefix, name)] = _normalize_yaml_value(value)
+
+    def walk(mapping: Mapping[Any, Any], keys: List[str]) -> None:
+        for key, value in mapping.items():
+            if key == 'ros__parameters':
+                node_key = '/' + '/'.join(keys)
+                flatten(value or {}, '', result.setdefault(node_key, {}))
+            elif isinstance(value, dict):
+                walk(value, keys + [str(key).strip('/')])
+
+    if isinstance(content, dict):
+        walk(content, [])
+    return result
+
+
+def _parse_param_rule(rule: str) -> Tuple[str, str, Any]:
+    """Parse ``[node:]name:=value`` into ``(node key, name, value)`` as rcl does."""
     if ':=' not in rule:
         raise DumpParamsError("invalid -p override '{}', expected name:=value".format(rule))
     name, raw_value = rule.split(':=', maxsplit=1)
+    key = '/**'
+    if ':' in name:
+        node, name = name.split(':', maxsplit=1)
+        key = '/' + node
     try:
         value = yaml.safe_load(raw_value)
     except yaml.YAMLError:
         value = raw_value
-    return name, _normalize_yaml_value(value)
+    return key, name, _normalize_yaml_value(value)
 
 
 def _normalize_fqn(fqn: str) -> str:

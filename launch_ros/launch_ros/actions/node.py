@@ -486,33 +486,11 @@ class Node(ExecuteProcess):
         In dump-params mode, resolve and record parameters without spawning a process.
         """
         # Here to avoid circular imports
-        from launch_ros.utilities.dump_params import apply_node_remaps_to_fqn
         from launch_ros.utilities.dump_params import get_dump_params_collector
         from launch_ros.utilities.dump_params import is_dump_params_mode
-        from launch_ros.utilities.dump_params import resolve_scoped_parameters
+        from launch_ros.utilities.dump_params import record_node_from_argv
 
         self._perform_substitutions(context)
-
-        if is_dump_params_mode(context):
-            collector = get_dump_params_collector(context)
-            assert collector is not None
-            if not self.is_node_name_fully_specified():
-                collector.warn(
-                    'skipped node with unspecified name '
-                    '(package={}, executable={})'.format(
-                        self.__package, self.__node_executable))
-                return None
-            params = resolve_scoped_parameters(
-                context,
-                node_name=self.__expanded_node_name,
-                namespace=self.__expanded_node_namespace,
-                normalized_parameters=self.__parameters,
-                ros_arguments=self.__ros_arguments,
-            )
-            fqn = apply_node_remaps_to_fqn(self.node_name, self.__expanded_remappings)
-            collector.add_node(fqn, params)
-            add_node_name(context, self.node_name)
-            return None
 
         # Prepare the ros_specific_arguments list and add it to the context so that the
         # LocalSubstitution placeholders added to the the cmd can be expanded using the contents.
@@ -521,6 +499,24 @@ class Node(ExecuteProcess):
             ros_specific_arguments['name'] = '__node:={}'.format(self.__expanded_node_name)
         if self.__expanded_node_namespace != '':
             ros_specific_arguments['ns'] = '__ns:={}'.format(self.__expanded_node_namespace)
+
+        if is_dump_params_mode(context):
+            # Read name, namespace and parameters from the same argv the process would get,
+            # so arguments=, ros_arguments=, remaps and param files apply as rcl applies them.
+            # cmd[0] is the executable, which does not need to be installed for a dry run.
+            collector = get_dump_params_collector(context)
+            assert collector is not None
+            context.extend_locals({'ros_specific_arguments': ros_specific_arguments})
+            argv = [perform_substitutions(context, part) for part in self.cmd[1:]]
+            fqn = record_node_from_argv(
+                collector,
+                argv,
+                description='package={}, executable={}'.format(
+                    self.__package, self.__node_executable),
+            )
+            if fqn is not None:
+                add_node_name(context, fqn)
+            return None
 
         # Give extensions a chance to prepare for execution
         for extension in self.__extensions.values():

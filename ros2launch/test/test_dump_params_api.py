@@ -58,3 +58,40 @@ def generate_launch_description():
     assert params['bar'] == 'baz'
     assert params['use_sim_time'] is True
     assert params['extra'] == 2
+
+
+def test_dump_params_warns_about_timer_and_event_handler_nodes(tmp_path, capsys):
+    launch_path = tmp_path / 'dump_params_deferred.launch.py'
+    launch_path.write_text(
+        """
+from launch import LaunchDescription
+from launch.actions import LogInfo
+from launch.actions import RegisterEventHandler
+from launch.actions import TimerAction
+from launch.event_handlers import OnProcessExit
+from launch.event_handlers import OnShutdown
+from launch_ros.actions import Node
+
+def generate_launch_description():
+    talker = Node(package='demo_nodes_cpp', executable='talker', name='talker')
+    return LaunchDescription([
+        talker,
+        TimerAction(period=1.0, actions=[
+            Node(package='demo_nodes_cpp', executable='talker', name='delayed'),
+        ]),
+        RegisterEventHandler(OnProcessExit(
+            target_action=talker,
+            on_exit=[Node(package='demo_nodes_cpp', executable='talker', name='after')],
+        )),
+        RegisterEventHandler(OnShutdown(on_shutdown=[LogInfo(msg='bye')])),
+    ])
+"""
+    )
+
+    rc = dump_params_of_a_launch_file(launch_file_path=str(launch_path))
+    captured = capsys.readouterr()
+    assert rc == 0
+    assert yaml.safe_load(captured.out) == {'/talker': {'ros__parameters': {}}}
+    assert 'TimerAction' in captured.err
+    assert 'OnProcessExit' in captured.err
+    assert 'OnShutdown' not in captured.err

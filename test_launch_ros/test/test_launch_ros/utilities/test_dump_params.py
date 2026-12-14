@@ -28,21 +28,67 @@ from launch_ros.actions import PushRosNamespace
 from launch_ros.actions import SetParameter
 from launch_ros.descriptions import ComposableNode
 from launch_ros.descriptions import Parameter
-from launch_ros.utilities.dump_params import apply_node_remaps_to_fqn
 from launch_ros.utilities.dump_params import attach_dump_params_collector
 from launch_ros.utilities.dump_params import DumpParamsCollector
 from launch_ros.utilities.dump_params import DumpParamsError
+from launch_ros.utilities.dump_params import extract_ros_args
+from launch_ros.utilities.dump_params import resolve_node_fqn
+from launch_ros.utilities.dump_params import resolve_parameter_overrides
 
 import pytest
 import yaml
 
 
-def test_apply_node_remaps_to_fqn():
-    assert apply_node_remaps_to_fqn('/nav/amcl', None) == '/nav/amcl'
-    assert apply_node_remaps_to_fqn(
-        '/nav/amcl', [('__node', 'amcl2')]) == '/nav/amcl2'
-    assert apply_node_remaps_to_fqn(
-        '/nav/amcl', [('__ns', '/other')]) == '/other/amcl'
+def test_extract_ros_args_follows_rcl_sections():
+    argv = [
+        '-p', 'not_ros:=1',  # before --ros-args: an ordinary argument
+        '--ros-args', '-r', '__node:=a', '--param', 'x:=1', '--enable-rosout-logs',
+        '--',
+        '--remap', 'ignored:=1',  # after --: ordinary again
+        '--ros-args', '--params-file', '/tmp/p.yaml', '--remap', '__ns:=/n',
+    ]
+    assert extract_ros_args(argv) == [
+        ('-r', '__node:=a'),
+        ('-p', 'x:=1'),
+        ('--params-file', '/tmp/p.yaml'),
+        ('-r', '__ns:=/n'),
+    ]
+
+
+def test_resolve_node_fqn_first_match_wins():
+    # rcl_remap_first_match: the earliest __node / __ns rule wins.
+    assert resolve_node_fqn([
+        ('-r', '__node:=first'), ('-r', '__node:=second'),
+        ('-r', '__ns:=/a'), ('-r', '__ns:=/b'),
+    ]) == '/a/first'
+    assert resolve_node_fqn([('-r', '__name:=n')]) == '/n'
+    assert resolve_node_fqn([('-r', 'chatter:=other')]) is None
+
+
+def test_resolve_parameter_overrides_node_prefixed_rules():
+    ros_args = [
+        ('-p', 'shared:=1'),
+        ('-p', 'other_node:only_other:=2'),
+        ('-p', 'talker:only_talker:=3'),
+    ]
+    assert resolve_parameter_overrides(ros_args, '/talker') == {
+        'shared': 1, 'only_talker': 3}
+    assert resolve_parameter_overrides(ros_args, '/other_node') == {
+        'shared': 1, 'only_other': 2}
+    # A prefix is a node name with no namespace, so it only matches /<name>.
+    assert resolve_parameter_overrides(ros_args, '/ns/talker') == {'shared': 1}
+
+
+def test_resolve_parameter_overrides_key_order(tmp_path):
+    # rclcpp applies keys in the order they were first seen, not argv order per value.
+    params_file = tmp_path / 'p.yaml'
+    params_file.write_text(yaml.safe_dump({
+        '/talker': {'ros__parameters': {'x': 'exact', 'nested': {'a': 1}}},
+        '/**': {'ros__parameters': {'x': 'wildcard', 'y': 'wildcard'}},
+    }, sort_keys=False))
+    params = resolve_parameter_overrides(
+        [('--params-file', str(params_file)), ('-p', 'y:=from_rule')], '/talker')
+    assert params == {'x': 'wildcard', 'nested.a': 1, 'y': 'from_rule'}
 
 
 def test_collector_coalesce_and_diverge():
@@ -183,3 +229,116 @@ def test_collector_dumps_array_values():
     params = dumped['/n']['ros__parameters']
     assert params['ids'] == [1, 2, 3]
     assert params['gains'] == [0.5, 1.5]
+
+
+def test_dump_params_name_without_namespace_defaults_to_root():
+    dumped = _dump_params([
+        Node(
+            package='demo_nodes_cpp',
+            executable='talker',
+            name='talker',
+            parameters=[{'a': 1}],
+        ),
+    ])
+    assert dumped == {'/talker': {'ros__parameters': {'a': 1}}}
+
+
+def test_dump_params_params_file_in_ros_arguments(tmp_path):
+    params_file = tmp_path / 'p.yaml'
+    params_file.write_text(yaml.safe_dump({
+        '/talker': {'ros__parameters': {'from_file': 1, 'overridden': 'file'}},
+    }))
+    dumped = _dump_params([
+        Node(
+            package='demo_nodes_cpp',
+            executable='talker',
+            name='talker',
+            ros_arguments=['--params-file', str(params_file)],
+            parameters=[{'overridden': 'parameters'}],
+        ),
+    ])
+    assert dumped['/talker']['ros__parameters'] == {
+        'from_file': 1, 'overridden': 'parameters'}
+
+
+def test_dump_params_name_remaps_in_ros_arguments():
+    # ros_arguments come before launch's own -r __node / __ns on argv, and rcl uses
+    # the first matching rule, so these win over name= and namespace=.
+    dumped = _dump_params([
+        Node(
+            package='demo_nodes_cpp',
+            executable='talker',
+            name='talker',
+            namespace='demo',
+            ros_arguments=['-r', '__node:=renamed', '-r', '__ns:=/elsewhere', '-p', 'a:=1'],
+        ),
+    ])
+    assert dumped == {'/elsewhere/renamed': {'ros__parameters': {'a': 1}}}
+
+
+def test_dump_params_ros_args_in_arguments():
+    dumped = _dump_params([
+        Node(
+            package='demo_nodes_cpp',
+            executable='talker',
+            name='talker',
+            arguments=[
+                '-p', 'not_a_ros_arg:=1',
+                '--ros-args', '-r', '__node:=renamed', '-p', 'x:=2', '--',
+                '--some-flag',
+            ],
+        ),
+    ])
+    assert dumped == {'/renamed': {'ros__parameters': {'x': 2}}}
+
+
+def test_dump_params_remappings_argument_cannot_rename_named_node():
+    # remappings= is placed after launch's own -r __node:=talker, so rcl ignores it.
+    dumped = _dump_params([
+        Node(
+            package='demo_nodes_cpp',
+            executable='talker',
+            name='talker',
+            remappings=[('__node', 'renamed')],
+        ),
+    ])
+    assert list(dumped) == ['/talker']
+
+
+def test_dump_params_params_file_matched_against_remapped_name(tmp_path):
+    params_file = tmp_path / 'p.yaml'
+    params_file.write_text(yaml.safe_dump({
+        '/talker': {'ros__parameters': {'for_original': 1}},
+        '/renamed': {'ros__parameters': {'for_renamed': 2}},
+        '/**': {'ros__parameters': {'for_all': 3}},
+    }))
+    dumped = _dump_params([
+        Node(
+            package='demo_nodes_cpp',
+            executable='talker',
+            name='talker',
+            ros_arguments=['-r', '__node:=renamed'],
+            parameters=[str(params_file), {'from_dict': 4}],
+        ),
+    ])
+    # The dict in parameters= is written under the launch name (/talker), so it does
+    # not reach the renamed node either.
+    assert dumped == {'/renamed': {'ros__parameters': {'for_renamed': 2, 'for_all': 3}}}
+
+
+def test_dump_params_node_prefixed_param_rule():
+    dumped = _dump_params([
+        Node(
+            package='demo_nodes_cpp',
+            executable='talker',
+            name='talker',
+            ros_arguments=[
+                '-p', 'other_node:not_mine:=1',
+                '-p', 'talker:mine:=2',
+                '-p', 'everyone:=3',
+            ],
+        ),
+        Node(package='demo_nodes_cpp', executable='talker', name='other_node'),
+    ])
+    assert dumped['/talker']['ros__parameters'] == {'mine': 2, 'everyone': 3}
+    assert dumped['/other_node']['ros__parameters'] == {}

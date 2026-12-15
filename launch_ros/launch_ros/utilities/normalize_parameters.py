@@ -19,8 +19,7 @@ from collections.abc import Sequence
 from typing import cast
 from typing import List
 from typing import Optional
-from typing import Sequence as SequenceTypeHint
-from typing import Set  # noqa: F401
+from typing import Set
 from typing import Union
 
 from launch.some_substitutions_type import SomeSubstitutionsType
@@ -49,7 +48,7 @@ def _normalize_parameter_array_value(value: SomeParameterValue) -> ParameterValu
         raise TypeError('Value {} must be a sequence'.format(repr(value)))
 
     # Figure out what type the list should be
-    has_types = set()  # type: Set[type]
+    has_types: Set[type] = set()
     for subvalue in value:
         allowed_subtypes = (float, int, str, bool) + SomeSubstitutionsType_types_tuple
         ensure_argument_type(subvalue, allowed_subtypes, 'subvalue')
@@ -71,12 +70,10 @@ def _normalize_parameter_array_value(value: SomeParameterValue) -> ParameterValu
 
     if {int} == has_types:
         # everything is an integer
-        make_mypy_happy_int = cast(List[int], value)
-        return tuple(int(e) for e in make_mypy_happy_int)
+        return tuple(int(e) for e in cast(Sequence[int], value))
     elif has_types in ({float}, {int, float}):
         # all were floats or ints, so return floats
-        make_mypy_happy_float = cast(List[Union[int, float]], value)
-        return tuple(float(e) for e in make_mypy_happy_float)
+        return tuple(float(e) for e in cast(Sequence[Union[int, float]], value))
     elif Substitution in has_types and has_types.issubset({str, Substitution}):
         # make a list of substitutions forming a single string
         return tuple(normalize_to_list_of_substitutions(cast(SomeSubstitutionsType, value)))
@@ -86,7 +83,7 @@ def _normalize_parameter_array_value(value: SomeParameterValue) -> ParameterValu
     else:
         # Should evaluate to a list of strings
         # Normalize to a list of lists of substitutions
-        new_value = []  # type: List[SomeSubstitutionsType]
+        new_value: List[SomeSubstitutionsType] = []
         for element in value:
             if isinstance(element, (float, int, bool, str)):
                 new_value.append(yaml.dump(element))
@@ -97,7 +94,7 @@ def _normalize_parameter_array_value(value: SomeParameterValue) -> ParameterValu
 
 def normalize_parameter_dict(
     parameters: SomeParametersDict, *,
-    _prefix: Optional[SequenceTypeHint[Substitution]] = None
+    _prefix: Optional[Sequence[Substitution]] = None
 ) -> ParametersDict:
     """
     Normalize types used to store parameters in a dictionary.
@@ -129,38 +126,36 @@ def normalize_parameter_dict(
     if not isinstance(parameters, Mapping):
         raise TypeError('expected dict')
 
-    normalized = {}  # type: ParametersDict
+    normalized: ParametersDict = {}
     for name, value in parameters.items():
         # First make name a list of substitutions
-        name = normalize_to_list_of_substitutions(name)
+        normalized_name = normalize_to_list_of_substitutions(name)
         if _prefix:
             # Prefix name if there is a recursive dictionary
-            # weird looking logic to combine into one list to appease mypy
-            combined = list(_prefix)
-            combined.append(TextSubstitution(text='.'))
-            combined.extend(name)
-            name = combined
+            normalized_name = [*_prefix, TextSubstitution(text='.'), *normalized_name]
 
         # Normalize the value next
         if isinstance(value, Mapping):
             # Flatten recursive dictionaries
-            sub_dict = normalize_parameter_dict(value, _prefix=name)
+            sub_dict = normalize_parameter_dict(value, _prefix=normalized_name)
             normalized.update(sub_dict)
         elif isinstance(value, ParameterValueDescription):
-            normalized[tuple(name)] = value
+            normalized[tuple(normalized_name)] = value
         elif isinstance(value, str):
-            normalized[tuple(name)] = tuple(normalize_to_list_of_substitutions(yaml.dump(value)))
+            normalized[tuple(normalized_name)] = tuple(
+                normalize_to_list_of_substitutions(yaml.dump(value))
+            )
         elif isinstance(value, Substitution):
-            normalized[tuple(name)] = tuple(normalize_to_list_of_substitutions(value))
+            normalized[tuple(normalized_name)] = tuple(normalize_to_list_of_substitutions(value))
         elif isinstance(value, (float, bool, int)):
             # Keep some types as is
-            normalized[tuple(name)] = value
+            normalized[tuple(normalized_name)] = value
         elif isinstance(value, bytes):
             # Keep bytes as is
-            normalized[tuple(name)] = value
+            normalized[tuple(normalized_name)] = value
         elif isinstance(value, Sequence):
             # try to make the parameter types uniform
-            normalized[tuple(name)] = _normalize_parameter_array_value(value)
+            normalized[tuple(normalized_name)] = _normalize_parameter_array_value(value)
         else:
             raise TypeError('Unexpected type for parameter value {}'.format(repr(value)))
     return normalized

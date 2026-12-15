@@ -296,6 +296,11 @@ def test_nested_dictionaries():
     expected = ({'foo.bar': 'baz', 'fiz.buz': 3},)
     assert evaluate_parameters(LaunchContext(), norm) == expected
 
+    orig = [{'foo': {'bar': {'baz': 1}}}]
+    norm = normalize_parameters(orig)
+    expected = ({'foo.bar.baz': 1},)
+    assert evaluate_parameters(LaunchContext(), norm) == expected
+
 
 def test_mixed_path_dicts():
     orig = ['/foo/bar', {'fiz': {'buz': 3}}, pathlib.Path('/tmp/baz')]

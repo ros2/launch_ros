@@ -16,10 +16,10 @@
 
 import pathlib
 
-from typing import Any
 from typing import Dict
 from typing import Mapping
 from typing import Sequence
+from typing import TypeAlias
 from typing import Union
 
 from launch.some_substitutions_type import SomeSubstitutionsType
@@ -52,9 +52,10 @@ SomeParameterValue_types_tuple = (
     (bytes,)
 )
 
-# TODO(sloretz) Recursive type when mypy supports them python/mypy#731
-_SomeParametersDict = Mapping[SomeParameterName, Any]
-SomeParametersDict = Mapping[SomeParameterName, Union[SomeParameterValue, _SomeParametersDict]]
+SomeParametersDict: TypeAlias = Mapping[
+    SomeParameterName,
+    Union[SomeParameterValue, 'SomeParametersDict']
+]
 
 # Paths to yaml files with parameters, or dictionaries of parameters, or pairs of
 # parameter names and values
@@ -69,7 +70,7 @@ ParameterValue = Union[
     _MultiValueType,
     ParameterValueDescription]
 
-# Normalized (flattened to avoid having a recursive type) parameter dict
+# Normalized parameter dict
 ParametersDict = Dict[ParameterName, ParameterValue]
 
 # Normalized parameters

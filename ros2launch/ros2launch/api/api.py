@@ -16,9 +16,11 @@
 
 from collections import OrderedDict
 import os
+import re
 from typing import List
 from typing import Text
 from typing import Tuple
+from xml.etree import ElementTree
 
 from ament_index_python.packages import get_package_share_directory
 from ament_index_python.packages import PackageNotFoundError
@@ -76,14 +78,46 @@ def get_launch_file_paths(*, path):
     return launch_file_paths
 
 
+def _has_launch_root(path):
+    """Return True if a markup file has a launch description at its root."""
+    try:
+        if path.endswith(('.yaml', '.yml')):
+            with open(path, 'r') as f:
+                return any(re.match(r'launch\s*:', line) for line in f)
+        for _, element in ElementTree.iterparse(path, events=('start',)):
+            return element.tag == 'launch'
+    except (OSError, UnicodeDecodeError, ElementTree.ParseError):
+        pass
+    return False
+
+
 def is_launch_file(path):
-    """Return True if the path is a launch file."""
-    return path.endswith(is_launch_file.extensions) and os.path.isfile(path)
+    """
+    Return True if the path is a launch file.
+
+    Files whose name ends with ``launch`` plus an extension, like
+    ``talker.launch.py`` or ``talker_launch.xml``, are launch files. Other XML
+    and YAML files, like ``package.xml`` or a parameter file, are only launch
+    files if they contain a launch description.
+    """
+    if not path.endswith(is_launch_file.file_suffixes) or not os.path.isfile(path):
+        return False
+    if path.endswith(is_launch_file.named_extensions):
+        return True
+    return _has_launch_root(path)
 
 
 is_launch_file.extensions = Parser.get_file_extensions_from_parsers()
 is_launch_file.extensions.add('launch.py')
 is_launch_file.extensions = tuple(is_launch_file.extensions)
+# Suffixes of the file names that may be launch files.
+is_launch_file.file_suffixes = tuple(
+    extension if extension == 'launch.py' else '.' + extension
+    for extension in is_launch_file.extensions)
+# Suffixes of the file names that are launch files without looking inside.
+is_launch_file.named_extensions = tuple(
+    'launch.' + extension for extension in is_launch_file.extensions
+    if not extension.startswith('launch')) + ('launch.py',)
 
 
 def print_a_launch_file(*, launch_file_path):

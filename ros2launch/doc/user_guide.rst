@@ -143,3 +143,6 @@ Shell completion
 With ``argcomplete`` installed and enabled for ``ros2``, the ``Tab`` key
 completes package names and paths after ``ros2 launch``, and launch file names
 after a package name.
+Files whose name ends with ``launch.py``, ``launch.xml`` or ``launch.yaml`` are
+offered, and other XML or YAML files only if they contain a launch description,
+so files like ``package.xml`` are left out.

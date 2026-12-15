@@ -31,6 +31,11 @@ From a path
    If the first argument is an existing file, it is run directly, and the
    package is not needed.
 
+If the file name is missing after a package name, ``ros2 launch`` stops and
+lists the launch files of the package.
+A path to a file that does not exist, or to a directory, is reported as such
+and not looked up as a package name.
+
 .. image:: images/resolve_and_run.png
    :alt: ros2 launch checks whether the first argument is a file. If not, it
          searches the package share directory for the file name. The file is

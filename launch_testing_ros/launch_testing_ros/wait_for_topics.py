@@ -36,9 +36,9 @@ class WaitForTopics:
 
     Example usage:
 
-    from std_msgs.msg import String
-
     .. code-block:: python
+
+        from std_msgs.msg import String
 
         # Method 1, using the 'with' keyword
         def method_1():

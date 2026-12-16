@@ -53,9 +53,11 @@ class SetParametersFromFile(Action):
         <launch>
             <group>
                 <set_parameters_from_file filename='/path/to/file.yaml'/>
-                <node .../>  <!-- Node in scope, params will be passed -->
+                <!-- Node in scope, params will be passed -->
+                <node pkg="demo_nodes_cpp" exec="talker"/>
             </group>
-            <node .../>  <!-- Node not in scope, params won't be passed -->
+            <!-- Node not in scope, params won't be passed -->
+            <node pkg="demo_nodes_cpp" exec="listener"/>
         </launch>
     """
 

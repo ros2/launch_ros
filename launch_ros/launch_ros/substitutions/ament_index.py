@@ -36,22 +36,17 @@ class AmentIndexResource(PathSubstitution):
     For example, the following will return the path for the
     ``rosidl_interfaces`` resource named ``std_msgs`` :
 
-    .. tabs::
+    In XML and YAML:
 
-        .. tab:: XML
-            .. code-block:: xml
+    .. code-block:: text
 
-                $(ament-index-resource rosidl_interfaces std_msgs)
+        $(ament-index-resource rosidl_interfaces std_msgs)
 
-        .. tab:: YAML
-            .. code-block:: yaml
+    In Python:
 
-                $(ament-index-resource rosidl_interfaces std_msgs)
+    .. code-block:: python
 
-        .. tab:: Python
-            .. code-block:: python
-
-                AmentIndexResource('rosidl_interfaces', 'std_msgs')
+        AmentIndexResource('rosidl_interfaces', 'std_msgs')
 
     This can be combined with other substitutions like
     :class:`~launch.substitutions.path_join_substitution.PathJoinSubstitution`

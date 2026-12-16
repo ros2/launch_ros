@@ -14,6 +14,7 @@
 
 """Tests for the LoadComposableNodes Action."""
 
+import logging
 import pathlib
 import threading
 import time
@@ -23,6 +24,8 @@ from composition_interfaces.srv import LoadNode
 from launch import LaunchDescription
 from launch import LaunchService
 from launch.actions import GroupAction
+from launch.actions import Shutdown
+from launch.actions import TimerAction
 from launch.conditions import IfCondition
 from launch_ros.actions import LoadComposableNodes
 from launch_ros.actions import PushROSNamespace
@@ -680,3 +683,33 @@ def test_load_node_response_timeout(mock_component_container):
 
     assert len(mock_component_container.requests) == 1
     assert get_node_name_count(context, '/test_node_namespace/test_node_name') == 0
+
+
+def test_load_node_shutdown_while_waiting_for_container():
+    """Test that shutting down while waiting for a missing container is not an error."""
+    messages = []
+
+    class Handler(logging.Handler):
+
+        def emit(self, record):
+            messages.append(record.getMessage())
+
+    logger = logging.getLogger('launch_ros.actions.load_composable_nodes')
+    handler = Handler()
+    logger.addHandler(handler)
+    try:
+        _assert_launch_no_errors([
+            _load_composable_node(
+                package='foo_package',
+                plugin='bar_plugin',
+                name='test_node_name',
+                target_container='/missing_container',
+            ),
+            TimerAction(period=2.5, actions=[Shutdown()]),
+        ])
+    finally:
+        logger.removeHandler(handler)
+
+    assert any(
+        "Waiting for the '/missing_container/_container/load_node' service" in m
+        for m in messages)

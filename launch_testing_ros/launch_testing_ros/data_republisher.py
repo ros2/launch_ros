@@ -14,7 +14,7 @@
 
 
 class DataRepublisher:
-    """Republish mesasges with a transform function applied."""
+    """Republish messages with a transform function applied."""
 
     def __init__(self, node, listen_topic, publish_topic, msg_type, transform_fn):
         """

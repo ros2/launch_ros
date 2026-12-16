@@ -192,7 +192,7 @@ They apply to the nodes that come after them, until the end of the enclosing :cl
    launch:
    - set_parameter:
        name: use_sim_time
-       value: "true"
+       value: true
    - group:
        children:
        - push_ros_namespace:

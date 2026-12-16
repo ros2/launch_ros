@@ -72,7 +72,10 @@ class SetParameter(Action):
         """Return `SetParameter` action and kwargs for constructing it."""
         _, kwargs = super().parse(entity, parser)
         kwargs['name'] = parser.parse_substitution(entity.get_attr('name'))
-        kwargs['value'] = parser.parse_substitution(entity.get_attr('value'))
+        value = entity.get_attr('value', data_type=None)
+        if isinstance(value, str):
+            value = parser.parse_substitution(value)
+        kwargs['value'] = value
         return cls, kwargs
 
     @property

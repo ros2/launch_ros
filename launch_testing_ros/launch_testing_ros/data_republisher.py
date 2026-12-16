@@ -77,5 +77,5 @@ class DataRepublisher:
         repub = self.__transform_fn(msg)
 
         if repub:
-            self.__republished_list.append(msg)
+            self.__republished_list.append(repub)
             self.__publisher.publish(repub)

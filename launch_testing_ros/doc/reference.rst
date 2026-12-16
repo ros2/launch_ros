@@ -90,7 +90,7 @@ Used with ``with``, entering the block calls ``wait()`` and raises ``RuntimeErro
    * - ``get_num_republished()``
      - Messages published
    * - ``get_republished()``
-     - Received messages that were republished
+     - Published messages, after the transform
    * - ``shutdown()``
      - Destroys the subscription and the publisher
 

@@ -331,12 +331,14 @@ The listener prints the changed messages:
    [listener-2] [INFO] [1797436932.493854443] [listener]: I heard: [Aloha World: 2]
    ok
    received: 3 republished: 3
+   get_republished(): ['Aloha World: 0', 'Aloha World: 1', 'Aloha World: 2']
    ...
    OK
 
 - The test node, the ``MessagePump`` and the ROS context are created once in ``setUpClass()`` and destroyed in ``tearDownClass()``.
 - The test uses its own ``rclpy.Context``, so it does not depend on, or change, the global context of ``rclpy``.
 - ``get_num_received()`` and ``get_num_republished()`` count the messages. They differ when the function drops messages.
+- ``get_republished()`` returns the messages that were published, as the function returned them.
 - ``shutdown()`` destroys the subscription and the publisher of the ``DataRepublisher``.
 
 Checking the output of a command

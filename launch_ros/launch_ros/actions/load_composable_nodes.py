@@ -42,6 +42,8 @@ from launch_ros.parameter_descriptions import ParameterFile
 
 import lifecycle_msgs.msg
 
+from rclpy.exceptions import InvalidHandle
+
 from .composable_node_container import ComposableNodeContainer
 from .lifecycle_transition import LifecycleTransition
 
@@ -143,14 +145,29 @@ class LoadComposableNodes(Action):
         :param request: service request to load a node
         :param context: current launch context
         """
-        while not self.__rclpy_load_node_client.wait_for_service(timeout_sec=1.0):
-            if context.is_shutdown:
+        srv_name = self.__rclpy_load_node_client.srv_name
+        waiting_logged = False
+        while True:
+            try:
+                if self.__rclpy_load_node_client.wait_for_service(timeout_sec=1.0):
+                    break
+                shutting_down = context.is_shutdown
+            except InvalidHandle:
+                # The launch ROS node is destroyed when launch shuts down.
+                shutting_down = True
+            if shutting_down:
                 self.__logger.warning(
-                    "Abandoning wait for the '{}' service, due to shutdown.".format(
-                        self.__rclpy_load_node_client.srv_name
-                    )
+                    "Abandoning wait for the '{}' service, due to shutdown.".format(srv_name)
                 )
                 return
+            if not waiting_logged:
+                self.__logger.info(
+                    "Waiting for the '{}' service to load node '{}' in container '{}'".format(
+                        srv_name, request.node_name or request.plugin_name,
+                        self.__final_target_container_name
+                    )
+                )
+                waiting_logged = True
 
         # Asynchronously wait on service call so that we can periodically check for shutdown
         event = threading.Event()

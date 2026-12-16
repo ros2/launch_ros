@@ -490,6 +490,12 @@ Composable nodes (components) are loaded into a container process instead of run
 
 Each component is loaded with a call to the ``~/_container/load_node`` service of the container.
 ``LoadComposableNodes`` waits for that service to appear, and then waits up to ``response_timeout`` seconds (60 by default) for each answer.
+If the service is not there after a second, it logs that it is waiting, and keeps waiting until the service appears or launch is shut down:
+
+.. code-block:: text
+
+   [INFO] [launch_ros.actions.load_composable_nodes]: Waiting for the '/my_container/_container/load_node' service to load node 'listener' in container '/my_container'
+
 ``target_container`` is the full name of the container node, or the ``ComposableNodeContainer`` action itself when it is in the same launch file.
 
 Lifecycle nodes

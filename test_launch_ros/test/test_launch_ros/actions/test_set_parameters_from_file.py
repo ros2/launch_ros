@@ -15,10 +15,12 @@
 """Tests for the SetParametersFromFile Action."""
 
 import os
+from tempfile import NamedTemporaryFile
 
 from launch import LaunchContext
 from launch.actions import PopLaunchConfigurations
 from launch.actions import PushLaunchConfigurations
+from launch.substitutions import LaunchConfiguration
 from launch.substitutions import TextSubstitution
 from launch.utilities import perform_substitutions
 
@@ -27,6 +29,7 @@ from launch_ros.actions import SetParameter, SetParametersFromFile
 from launch_ros.actions.load_composable_nodes import get_composable_node_load_request
 from launch_ros.descriptions import ComposableNode
 
+import pytest
 import yaml
 
 
@@ -176,3 +179,118 @@ def test_set_param_with_composable_node():
     assert parameters[0].value.integer_value == 10
     assert parameters[1].name == 'asd'
     assert parameters[1].value.string_value == 'bsd'
+
+
+def test_set_param_from_file_allow_substs():
+    contents = (
+        '/$(var ns_var)/my_node:\n'
+        '    ros__parameters:\n'
+        '        param_int: $(var val_var)\n'
+    )
+    with NamedTemporaryFile(mode='w', delete=False) as f:
+        f.write(contents)
+        param_file_path = f.name
+
+    try:
+        lc_no_subst = LaunchContext()
+        lc_no_subst.launch_configurations['ns_var'] = 'my_ns'
+        lc_no_subst.launch_configurations['val_var'] = '42'
+        action_default = SetParametersFromFile(param_file_path)
+        assert action_default.allow_substs is False
+        action_default.execute(lc_no_subst)
+        assert lc_no_subst.launch_configurations['global_params'] == [param_file_path]
+
+        lc = LaunchContext()
+        lc.launch_configurations['ns_var'] = 'my_ns'
+        lc.launch_configurations['val_var'] = '42'
+        action = SetParametersFromFile(param_file_path, allow_substs=True)
+        assert perform_substitutions(lc, action.filename) == param_file_path
+        assert action.allow_substs is True
+        action.execute(lc)
+
+        evaluated_path = lc.launch_configurations['global_params'][0]
+        assert evaluated_path != param_file_path
+        assert os.path.isfile(evaluated_path)
+
+        # Updating launch configurations after execute() should not alter expanded parameters
+        lc.launch_configurations['val_var'] = '999'
+
+        node = Node(
+            package='asd',
+            executable='bsd',
+            name='my_node',
+            namespace='my_ns',
+        )
+        node._perform_substitutions(lc)
+        actual_cmd = [
+            perform_substitutions(lc, item) for item in node.cmd
+            if isinstance(item[0], TextSubstitution)
+        ]
+        params_file_arg = actual_cmd[actual_cmd.index('--params-file') + 1]
+        assert params_file_arg == os.path.abspath(evaluated_path)
+        with open(params_file_arg, 'r') as h:
+            assert yaml.safe_load(h) == {
+                '/my_ns/my_node': {'ros__parameters': {'param_int': 42}}
+            }
+
+        node_description = ComposableNode(
+            package='asd',
+            plugin='my_plugin',
+            name='my_node',
+            namespace='my_ns',
+        )
+        request = get_composable_node_load_request(node_description, lc)
+        assert len(request.parameters) == 1
+        assert request.parameters[0].name == 'param_int'
+        assert request.parameters[0].value.integer_value == 42
+
+        action.cleanup()
+        assert not os.path.exists(evaluated_path)
+    finally:
+        if os.path.exists(param_file_path):
+            os.unlink(param_file_path)
+
+
+def test_set_param_from_file_allow_substs_substitution():
+    contents = (
+        '/my_ns/my_node:\n'
+        '    ros__parameters:\n'
+        '        param_int: $(var val_var)\n'
+    )
+    with NamedTemporaryFile(mode='w', delete=False) as f:
+        f.write(contents)
+        param_file_path = f.name
+
+    try:
+        lc_true = LaunchContext()
+        lc_true.launch_configurations['enable_substs'] = 'true'
+        lc_true.launch_configurations['val_var'] = '7'
+        action_true = SetParametersFromFile(
+            param_file_path,
+            allow_substs=LaunchConfiguration('enable_substs'),
+        )
+        action_true.execute(lc_true)
+        evaluated_path = lc_true.launch_configurations['global_params'][0]
+        assert evaluated_path != param_file_path
+        with open(evaluated_path, 'r') as h:
+            assert yaml.safe_load(h) == {
+                '/my_ns/my_node': {'ros__parameters': {'param_int': 7}}
+            }
+        action_true.cleanup()
+        assert not os.path.exists(evaluated_path)
+
+        lc_false = LaunchContext()
+        lc_false.launch_configurations['enable_substs'] = 'false'
+        lc_false.launch_configurations['val_var'] = '7'
+        action_false = SetParametersFromFile(
+            param_file_path,
+            allow_substs=LaunchConfiguration('enable_substs'),
+        )
+        action_false.execute(lc_false)
+        assert lc_false.launch_configurations['global_params'] == [param_file_path]
+    finally:
+        if os.path.exists(param_file_path):
+            os.unlink(param_file_path)
+
+    with pytest.raises(TypeError):
+        SetParametersFromFile('./example_parameters_0.yaml', allow_substs='true')

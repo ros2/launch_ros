@@ -2,8 +2,8 @@
 Changelog for package launch_ros
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+0.31.1 (2026-12-23)
+-------------------
 * Update parameters typing to use recursive types (`#610 <https://github.com/ros2/launch_ros/issues/610>`_)
   Use a recursive TypeAlias for SomeParametersDict instead of the Any-typed _SomeParametersDict workaround, clean up the ParametersDict comment, modernize type annotations and mypy workarounds in normalize_parameters.py, and add a 3-level nested dictionary test case.
 * Contributors: KimKyuHo

@@ -428,7 +428,8 @@ class Node(ExecuteProcess):
             for param in params_container:
                 if isinstance(param, tuple):
                     name, value = param
-                    cmd_extension = ['-p', f'{name}:={value}']
+                    # This is ok, as SetParameter will resolve the substitutions beforehand
+                    cmd_extension = ['-p', f'{name}:={yaml.dump(value)}']
                     self.cmd.extend([normalize_to_list_of_substitutions(x) for x in cmd_extension])
                 else:
                     param_file_path = os.path.abspath(param)

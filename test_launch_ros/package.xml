@@ -29,6 +29,9 @@
   <test_depend>rclcpp_components</test_depend>
   <test_depend>rclpy</test_depend>
   <test_depend>rosgraph_msgs</test_depend>
+  <test_depend>composition_interfaces</test_depend>
+  <test_depend>lifecycle_msgs</test_depend>
+  <test_depend>rcl_interfaces</test_depend>
 
   <export>
     <build_type>ament_python</build_type>

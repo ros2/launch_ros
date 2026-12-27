@@ -17,6 +17,8 @@
 import io
 from unittest.mock import patch
 
+import pytest
+
 from ros2launch.api import dump_params_of_a_launch_file
 
 import yaml
@@ -95,3 +97,34 @@ def generate_launch_description():
     assert 'TimerAction' in captured.err
     assert 'OnProcessExit' in captured.err
     assert 'OnShutdown' not in captured.err
+
+
+@pytest.mark.parametrize('process_action', [
+    "ExecuteLocal(process_description=Executable(cmd=['echo', 'spawned']))",
+    "ExecuteProcess(cmd=['echo', 'spawned'])",
+])
+def test_dump_params_does_not_spawn_processes(tmp_path, capsys, process_action):
+    launch_path = tmp_path / 'dump_params_no_spawn.launch.py'
+    launch_path.write_text(
+        """
+from launch import LaunchDescription
+from launch.actions import ExecuteLocal
+from launch.actions import ExecuteProcess
+from launch.descriptions import Executable
+from launch_ros.actions import Node
+
+def generate_launch_description():
+    return LaunchDescription([
+        {},
+        Node(package='demo_nodes_cpp', executable='talker', name='talker'),
+    ])
+""".format(process_action)
+    )
+
+    # Every ExecuteLocal / ExecuteProcess spawn goes through this call.
+    with patch('launch.actions.execute_local.async_execute_process') as spawn:
+        rc = dump_params_of_a_launch_file(launch_file_path=str(launch_path))
+    captured = capsys.readouterr()
+    assert spawn.call_count == 0
+    assert rc == 0
+    assert yaml.safe_load(captured.out) == {'/talker': {'ros__parameters': {}}}

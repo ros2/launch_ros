@@ -134,7 +134,7 @@ def dump_params_of_a_launch_file(*, launch_file_path, launch_file_arguments=None
     import sys
 
     from launch.actions import EmitEvent
-    from launch.actions import ExecuteProcess
+    from launch.actions import ExecuteLocal
     from launch.actions import IncludeLaunchDescription
     from launch.actions import RegisterEventHandler
     from launch.actions import TimerAction
@@ -152,16 +152,18 @@ def dump_params_of_a_launch_file(*, launch_file_path, launch_file_arguments=None
     parsed_launch_arguments = parse_launch_arguments(launch_file_arguments)
     collector = DumpParamsCollector()
 
-    original_execute_process = ExecuteProcess.execute
+    # ExecuteLocal.execute() is what spawns the process; ExecuteProcess inherits it.
+    # Patch it there so ExecuteLocal used directly, ExecuteProcess, and any other
+    # ExecuteLocal subclass that defers to it are all suppressed during the dry run.
+    original_execute_local = ExecuteLocal.execute
 
     def _suppressed_execute(self, context):
-        # Node and subclasses override execute() and handle dump-params themselves.
-        # Suppress any remaining ExecuteProcess side effects during dry-run.
+        # Node overrides execute() and records its parameters before reaching this.
         if is_dump_params_mode(context):
             return None
-        return original_execute_process(self, context)
+        return original_execute_local(self, context)
 
-    ExecuteProcess.execute = _suppressed_execute  # type: ignore[method-assign]
+    ExecuteLocal.execute = _suppressed_execute  # type: ignore[method-assign]
 
     original_timer_execute = TimerAction.execute
 
@@ -230,7 +232,7 @@ def dump_params_of_a_launch_file(*, launch_file_path, launch_file_arguments=None
             os.environ.pop('RCUTILS_LOGGING_USE_STDOUT', None)
         else:
             os.environ['RCUTILS_LOGGING_USE_STDOUT'] = previous_rcutils_stdout
-        ExecuteProcess.execute = original_execute_process  # type: ignore[method-assign]
+        ExecuteLocal.execute = original_execute_local  # type: ignore[method-assign]
         TimerAction.execute = original_timer_execute  # type: ignore[method-assign]
         RegisterEventHandler.execute = original_register_execute  # type: ignore[method-assign]
 

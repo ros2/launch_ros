@@ -14,6 +14,10 @@
 
   <license>Apache-2.0</license>
 
+  <url type="website">https://docs.ros.org/en/rolling/p/ros2launch/</url>
+  <url type="repository">https://github.com/ros2/launch_ros</url>
+  <url type="bugtracker">https://github.com/ros2/launch_ros/issues</url>
+
   <author email="jacob@openrobotics.org">Jacob Perron</author>
   <author email="michael.jeronimo@openrobotics.org">Michael Jeronimo</author>
   <author email="michel@ekumenlabs.com">Michel Hidalgo</author>
@@ -39,5 +43,6 @@
 
   <export>
     <build_type>ament_python</build_type>
+    <rosdoc2>rosdoc2.yaml</rosdoc2>
   </export>
 </package>
